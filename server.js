@@ -1,7 +1,8 @@
 import express from 'express';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
-import { initSheetsSync, createNewMonthSheet, deleteUserRowFromSheet, isRefNoInSheet } from './sheetsIntegration.js';
+import { initSheetsSync, createNewMonthSheet, deleteUserRowFromSheet, isRefNoInSheet, isValidMonthSheetName, sanitizeForSheet } from './sheetsIntegration.js';
+import rateLimit from 'express-rate-limit';
 import fs from 'fs';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
@@ -45,12 +46,33 @@ app.use(express.json({ limit: '50mb' }));
 app.use((req, res, next) => {
     res.header('Access-Control-Allow-Origin', '*');
     res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Request');
     if (req.method === 'OPTIONS') {
         return res.sendStatus(200);
     }
     next();
 });
+
+// Security: Rate limiter for public/external endpoints (limit to 20 requests per 15 minutes)
+const publicLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 20, // Limit each IP to 20 requests per window
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        error: "Too many requests from this IP. Please try again after 15 minutes."
+    },
+    // Exemption: Skip rate limiting for Admin Portal requests and localhost so the admin is never throttled
+    skip: (req) => {
+        const ip = req.ip || req.connection?.remoteAddress || '';
+        const isLocalhost = ip === '127.0.0.1' || ip === '::1' || ip.includes('127.0.0.1');
+        const isAdminPath = req.path.startsWith('/api/admin');
+        const hasAdminHeader = req.headers['x-admin-request'] === 'true' || req.headers['authorization'];
+        return isLocalhost || isAdminPath || hasAdminHeader;
+    }
+});
+
+app.use('/api/', publicLimiter);
 
 app.use('/public', express.static('public'));
 // A simple verify token for Facebook to validate your webhook.
@@ -2382,8 +2404,14 @@ app.post('/api/admin/create-month-sheet', express.json(), async (req, res) => {
     try {
         const { dateStr } = req.body;
         const cleanStr = String(dateStr || '').replace(/\s*\(Advance\)/i, '').trim();
+        if (cleanStr && !isValidMonthSheetName(cleanStr)) {
+            return res.status(400).json({ error: `Invalid month format: "${cleanStr}". Expected e.g. "December 2026"` });
+        }
         const targetDate = cleanStr ? new Date(cleanStr) : new Date();
         const sheetId = await createNewMonthSheet(targetDate);
+        if (!sheetId) {
+            return res.status(400).json({ error: `Failed to create sheet for "${cleanStr}". Please verify date.` });
+        }
         res.json({ success: true, sheetId });
     } catch (err) {
         console.error("Error creating month sheet:", err);
@@ -2497,23 +2525,23 @@ app.get('/api/admin/export-excel', async (req, res) => {
             }
 
             excelData.push({
-                clientName: rawName,
-                accountName: accountName,
-                clientType: u.clientType || 'Old Client',
+                clientName: sanitizeForSheet(rawName),
+                accountName: sanitizeForSheet(accountName),
+                clientType: sanitizeForSheet(u.clientType || 'Old Client'),
                 payment: 'Monthly',
-                dueDate: dueDate,
-                dateOfPayment: datePaidStr,
-                paymentStatus: status,
-                connectionStatus: u.status || u.connectionStatus || 'CONNECTED',
-                refNo: refNo,
-                plan: payment ? (payment.plan || u.plan || u.Plan || '') : (u.plan || u.Plan || ''),
-                amount: payment ? (payment.amount || payment.totalAmount || '') : (bill ? (bill.amount || bill.totalAmount || '') : ''),
-                facebook: u.facebook || u.fb || '',
-                phone: u.phone || u.contactNumber || '',
-                email: u.email || '',
-                address: u.address || '',
-                location: u.Location || u.location || '',
-                accountNumber: payment ? (payment.accountNumber || u.accountNumber || u.account || '') : (u.accountNumber || u.account || '')
+                dueDate: sanitizeForSheet(dueDate),
+                dateOfPayment: sanitizeForSheet(datePaidStr),
+                paymentStatus: sanitizeForSheet(status),
+                connectionStatus: sanitizeForSheet(u.status || u.connectionStatus || 'CONNECTED'),
+                refNo: sanitizeForSheet(refNo),
+                plan: sanitizeForSheet(payment ? (payment.plan || u.plan || u.Plan || '') : (u.plan || u.Plan || '')),
+                amount: sanitizeForSheet(payment ? (payment.amount || payment.totalAmount || '') : (bill ? (bill.amount || bill.totalAmount || '') : '')),
+                facebook: sanitizeForSheet(u.facebook || u.fb || ''),
+                phone: sanitizeForSheet(u.phone || u.contactNumber || ''),
+                email: sanitizeForSheet(u.email || ''),
+                address: sanitizeForSheet(u.address || ''),
+                location: sanitizeForSheet(u.Location || u.location || ''),
+                accountNumber: sanitizeForSheet(payment ? (payment.accountNumber || u.accountNumber || u.account || '') : (u.accountNumber || u.account || ''))
             });
         });
 

@@ -108,6 +108,34 @@ function colIndexToLetter(index) {
     return letter;
 }
 
+/**
+ * Security: Sanitize strings before writing to Google Sheets or Excel.
+ * If a string begins with formula triggers (=, +, -, @, \t, \r), prepend a single quote (')
+ * so that spreadsheet engines treat the cell strictly as literal text and NEVER execute formulas.
+ */
+export function sanitizeForSheet(value) {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'number') return value;
+    const str = String(value).trim();
+    if (!str) return '';
+    if (/^[=+\-@\t\r]/.test(str)) {
+        return `'${str}`;
+    }
+    return str;
+}
+
+/**
+ * Security: Validate that a sheet name is a legitimate billing month name
+ * e.g. "December 2026", "January 2027" (between 2024 and 2035).
+ * Rejects stray numbers (e.g. "12345", "1000", "100") or arbitrary strings.
+ */
+export function isValidMonthSheetName(name) {
+    if (!name || typeof name !== 'string') return false;
+    const clean = name.replace(/\s*\(Advance\)/i, '').trim();
+    const match = clean.match(/^(January|February|March|April|May|June|July|August|September|October|November|December)\s+(202[4-9]|203[0-5])$/i);
+    return !!match;
+}
+
 export async function syncPaymentToSheet(payment) {
     if (!sheetsAPI) return;
     try {
@@ -119,16 +147,22 @@ export async function syncPaymentToSheet(payment) {
         // Clean sheetName (e.g. "November 2026 (Advance)" -> "November 2026")
         sheetName = String(sheetName).replace(/\s*\(Advance\)/i, '').trim();
 
-        // Check if the target sheet exists; if not, automatically create it!
+        // Check if the target sheet exists; if not, automatically create it ONLY IF valid month name!
         let sheetId = await getSheetIdByName(sheetName);
         if (!sheetId) {
-            console.log(`📋 Sheet "${sheetName}" does not exist yet! Automatically creating new month sheet...`);
-            let targetDate = new Date(sheetName);
-            if (isNaN(targetDate.getTime())) {
-                targetDate = new Date();
+            if (isValidMonthSheetName(sheetName)) {
+                console.log(`📋 Sheet "${sheetName}" does not exist yet! Automatically creating new month sheet...`);
+                let targetDate = new Date(sheetName);
+                if (isNaN(targetDate.getTime())) {
+                    targetDate = new Date();
+                }
+                await createNewMonthSheet(targetDate);
+                sheetId = await getSheetIdByName(sheetName);
+            } else {
+                console.warn(`⚠️ billingMonth "${sheetName}" is not a valid month format. Falling back to latest active sheet.`);
+                sheetName = await getLatestSheetName();
+                sheetId = await getSheetIdByName(sheetName);
             }
-            await createNewMonthSheet(targetDate);
-            sheetId = await getSheetIdByName(sheetName);
             if (!sheetId) {
                 sheetName = await getLatestSheetName();
             }
@@ -238,17 +272,17 @@ export async function syncPaymentToSheet(payment) {
             { range: `${sheetName}!${colIndexToLetter(colStatus)}${rowIndex}`, values: [['PAID']] },
         ];
 
-        // Only update Ref No if the column exists in their sheet
+        // Only update Ref No if the column exists in their sheet (sanitized against formula injection)
         if (colRef !== -1 && refNo !== '') {
-            updates.push({ range: `${sheetName}!${colIndexToLetter(colRef)}${rowIndex}`, values: [[refNo]] });
+            updates.push({ range: `${sheetName}!${colIndexToLetter(colRef)}${rowIndex}`, values: [[sanitizeForSheet(refNo)]] });
         }
 
         if (payment.plan && colPlan !== -1) {
-            updates.push({ range: `${sheetName}!${colIndexToLetter(colPlan)}${rowIndex}`, values: [[payment.plan]] });
+            updates.push({ range: `${sheetName}!${colIndexToLetter(colPlan)}${rowIndex}`, values: [[sanitizeForSheet(payment.plan)]] });
         }
         
         if ((payment.amount || payment.totalAmount) && colAmt !== -1) {
-            updates.push({ range: `${sheetName}!${colIndexToLetter(colAmt)}${rowIndex}`, values: [[payment.amount || payment.totalAmount]] });
+            updates.push({ range: `${sheetName}!${colIndexToLetter(colAmt)}${rowIndex}`, values: [[sanitizeForSheet(payment.amount || payment.totalAmount)]] });
         }
 
         await sheetsAPI.spreadsheets.values.batchUpdate({
@@ -271,6 +305,11 @@ export async function createNewMonthSheet(targetDate = new Date()) {
         let date = targetDate;
         if (typeof date === 'string') {
             const cleanStr = date.replace(/\s*\(Advance\)/i, '').trim();
+            // Validate strictly: must be a legitimate billing month name
+            if (!isValidMonthSheetName(cleanStr)) {
+                console.warn(`⚠️ Refusing to create month sheet with invalid name: "${cleanStr}"`);
+                return null;
+            }
             date = new Date(cleanStr);
         }
         if (!date || isNaN(date.getTime())) {
@@ -279,6 +318,12 @@ export async function createNewMonthSheet(targetDate = new Date()) {
         const currentMonth = date.toLocaleString('en-US', { month: 'long' });
         const currentYear = date.getFullYear();
         const newSheetName = `${currentMonth} ${currentYear}`;
+        
+        // Safety verification: year must be reasonable (2024 to 2035)
+        if (currentYear < 2024 || currentYear > 2035) {
+            console.warn(`⚠️ Rejected sheet creation for out-of-range year: ${currentYear}`);
+            return null;
+        }
         
         // 0. Check if sheet already exists
         const existingId = await getSheetIdByName(newSheetName);
@@ -391,23 +436,23 @@ export async function createNewMonthSheet(targetDate = new Date()) {
             }
 
             rowData.push([
-                rawName,                          // A: Name
-                accountName,                      // B: Account
-                cType,                            // C: Type
-                u.paymentType || 'Monthly',       // D: Payment
-                dueDateString,                    // E: Due Date
+                sanitizeForSheet(rawName),                          // A: Name
+                sanitizeForSheet(accountName),                      // B: Account
+                sanitizeForSheet(cType),                            // C: Type
+                sanitizeForSheet(u.paymentType || 'Monthly'),       // D: Payment
+                sanitizeForSheet(dueDateString),                    // E: Due Date
                 '',                               // F: Date of Payment (CLEAR IT)
-                status,                           // G: Payment Status (UNPAID)
-                u.status || 'Connected',          // H: Connection Status
+                sanitizeForSheet(status),                           // G: Payment Status (UNPAID)
+                sanitizeForSheet(u.status || 'Connected'),          // H: Connection Status
                 '',                               // I: Ref No. (CLEAR IT)
-                u.plan || u.Plan || '',           // J: Plan
+                sanitizeForSheet(u.plan || u.Plan || ''),           // J: Plan
                 '',                               // K: Amount (CLEAR IT)
-                u.facebook || u.fb || '',         // L: Contact (FB)
-                u.phone || u.contactNumber || '', // M: Phone
-                u.email || '',                    // N: Email
-                u.address || '',                  // O: Address
-                u.Location || u.location || '',   // P: Location
-                u.accountNumber || u.account || '', // Q: Account Number
+                sanitizeForSheet(u.facebook || u.fb || ''),         // L: Contact (FB)
+                sanitizeForSheet(u.phone || u.contactNumber || ''), // M: Phone
+                sanitizeForSheet(u.email || ''),                    // N: Email
+                sanitizeForSheet(u.address || ''),                  // O: Address
+                sanitizeForSheet(u.Location || u.location || ''),   // P: Location
+                sanitizeForSheet(u.accountNumber || u.account || ''), // Q: Account Number
                 u.createdAt ? (typeof u.createdAt.toDate === 'function' ? u.createdAt.toDate() : new Date(u.createdAt)).toLocaleDateString('en-US', { year: '2-digit', month: '2-digit', day: '2-digit' }) : '' // R: Date Created
             ]);
         });
@@ -722,23 +767,23 @@ async function appendUserToSheet(sheetName, user) {
         const dueDateString = dueDate.toLocaleDateString('en-US', { year: '2-digit', month: '2-digit', day: '2-digit' });
 
         const rowData = [
-            rawName,                          // A: Name
-            accountName,                      // B: Account
-            cType,                            // C: Type
-            user.paymentType || 'Monthly',    // D: Payment
-            dueDateString,                    // E: Due Date
+            sanitizeForSheet(rawName),                          // A: Name
+            sanitizeForSheet(accountName),                      // B: Account
+            sanitizeForSheet(cType),                            // C: Type
+            sanitizeForSheet(user.paymentType || 'Monthly'),    // D: Payment
+            sanitizeForSheet(dueDateString),                    // E: Due Date
             '',                               // F: Date of Payment
-            status,                           // G: Payment Status (UNPAID)
-            user.connectionStatus || 'CONNECTED', // H: Connection Status
+            sanitizeForSheet(status),                           // G: Payment Status (UNPAID)
+            sanitizeForSheet(user.connectionStatus || 'CONNECTED'), // H: Connection Status
             '',                               // I: Ref No.
-            user.plan || user.Plan || '',           // J: Plan
+            sanitizeForSheet(user.plan || user.Plan || ''),           // J: Plan
             '',                               // K: Amount
-            user.facebook || user.fb || '',         // L: Contact (FB)
-            user.phone || user.contactNumber || '', // M: Phone
-            user.email || '',                    // N: Email
-            user.address || '',                  // O: Address
-            user.Location || user.location || '',   // P: Location
-            user.accountNumber || user.account || '', // Q: Account Number
+            sanitizeForSheet(user.facebook || user.fb || ''),         // L: Contact (FB)
+            sanitizeForSheet(user.phone || user.contactNumber || ''), // M: Phone
+            sanitizeForSheet(user.email || ''),                    // N: Email
+            sanitizeForSheet(user.address || ''),                  // O: Address
+            sanitizeForSheet(user.Location || user.location || ''),   // P: Location
+            sanitizeForSheet(user.accountNumber || user.account || ''), // Q: Account Number
             user.createdAt ? (typeof user.createdAt.toDate === 'function' ? user.createdAt.toDate() : new Date(user.createdAt)).toLocaleDateString('en-US', { year: '2-digit', month: '2-digit', day: '2-digit' }) : '' // R: Date Created
         ];
 
@@ -933,7 +978,7 @@ async function applyProfileUpdates(user, sheetName, sheetsMeta) {
 
         // Build all requests for a single batchUpdate call (values + colors combined)
         const batchRequests = [];
-        const loc = user.Location || user.location || '';
+        const loc = sanitizeForSheet(user.Location || user.location || '');
 
         if (loc && colLoc !== -1) {
             batchRequests.push({
@@ -964,7 +1009,7 @@ async function applyProfileUpdates(user, sheetName, sheetsMeta) {
                     },
                     rows: [{
                         values: [{
-                            userEnteredValue: { stringValue: cType },
+                            userEnteredValue: { stringValue: sanitizeForSheet(cType) },
                             userEnteredFormat: {
                                 backgroundColor: bgColor,
                                 textFormat: {
@@ -990,7 +1035,7 @@ async function applyProfileUpdates(user, sheetName, sheetsMeta) {
                         startColumnIndex: 0, // Column A
                         endColumnIndex: 1
                     },
-                    rows: [{ values: [{ userEnteredValue: { stringValue: user.fullName || user.name } }] }],
+                    rows: [{ values: [{ userEnteredValue: { stringValue: sanitizeForSheet(user.fullName || user.name) } }] }],
                     fields: 'userEnteredValue'
                 }
             });
@@ -1007,7 +1052,7 @@ async function applyProfileUpdates(user, sheetName, sheetsMeta) {
                         startColumnIndex: colStatus,
                         endColumnIndex: colStatus + 1
                     },
-                    rows: [{ values: [{ userEnteredValue: { stringValue: user.status } }] }],
+                    rows: [{ values: [{ userEnteredValue: { stringValue: sanitizeForSheet(user.status) } }] }],
                     fields: 'userEnteredValue'
                 }
             });

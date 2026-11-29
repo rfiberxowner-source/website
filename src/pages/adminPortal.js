@@ -6444,7 +6444,10 @@ window.resetSimulator = async function () {
   if (!confirm("Are you sure? This will wipe all test users, complaints, applications, and memory for the simulator.")) return;
   try {
     const BACKEND_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? 'http://localhost:3000' : 'https://website-98gm.onrender.com';
-    const res = await fetch(`${BACKEND_URL}/api/simulator/reset`, { method: 'POST' });
+    const res = await fetch(`${BACKEND_URL}/api/simulator/reset`, {
+      method: 'POST',
+      headers: { 'X-Admin-Request': 'true' }
+    });
     const data = await res.json();
     if (data.success) {
       alert("Simulator successfully reset! Database is clean.");
