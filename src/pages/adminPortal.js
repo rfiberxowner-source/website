@@ -760,6 +760,11 @@ export const adminViews = {
             <option value="200Mbps">200Mbps</option>
             <option value="300Mbps">300Mbps</option>
           </select>
+          <select id="ph-channel" style="background: #0f131f; border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 0.5rem 1rem; border-radius: 4px; font-size: 0.85rem; width: 165px;">
+            <option value="" selected>All Channels</option>
+            <option value="cash">Cash Only</option>
+            <option value="online">Online Payment Only</option>
+          </select>
           <button onclick="window.exportBillingExcel()" style="margin-left: auto; background: #10b981; color: #fff; padding: 0.5rem 1.5rem; border-radius: 4px; border: none; font-weight: 600; font-size: 0.8rem; cursor: pointer; display: flex; align-items: center; gap: 0.5rem;">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
             Export to Excel
@@ -3209,7 +3214,7 @@ window.initAdminBanking = async function () {
       const el = document.getElementById(id);
       if (el) el.addEventListener(id === 'bm-search' ? 'input' : 'change', window.renderBills);
     });
-    ['ph-search', 'ph-month', 'ph-plan'].forEach(id => {
+    ['ph-search', 'ph-month', 'ph-plan', 'ph-channel'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.addEventListener(id === 'ph-search' ? 'input' : 'change', window.renderPayments);
     });
@@ -3403,6 +3408,7 @@ window.renderPayments = async function () {
     const s = document.getElementById('ph-search').value.toLowerCase();
     const m = document.getElementById('ph-month').value;
     const p = document.getElementById('ph-plan').value;
+    const ch = (document.getElementById('ph-channel')?.value || '').toLowerCase();
 
     const paymentsDocs = window._adminPaymentsDocs;
 
@@ -3430,6 +3436,11 @@ window.renderPayments = async function () {
       if (m && pm.month !== m && pm.billingMonth !== m && pm.period !== m) return;
       if (p && pm.plan !== p) return;
 
+      const rawM = String(pm.method || pm.paymentMethod || 'Online payment').trim();
+      const isCash = rawM.toLowerCase().includes('cash');
+      if (ch === 'cash' && !isCash) return;
+      if (ch === 'online' && isCash) return;
+
       let dateStr = pm.datePaid || pm.date || '-';
       if (pm.timestamp && pm.timestamp.toDate) {
         dateStr = pm.timestamp.toDate().toLocaleDateString();
@@ -3454,14 +3465,7 @@ window.renderPayments = async function () {
           <td style="padding: 1rem;">${pm.month || pm.billingMonth || pm.period || '-'}</td>
           <td style="padding: 1rem;">${pm.plan || '-'}</td>
           <td style="padding: 1rem; color: #fff;">₱${parseFloat(pm.amount || 0).toLocaleString()}</td>
-          <td style="padding: 1rem;">${(() => {
-            const rawM = String(pm.method || pm.paymentMethod || 'Online payment').trim();
-            const isCash = rawM.toLowerCase().includes('cash');
-            const label = isCash ? 'Cash' : 'Online Payment';
-            const color = isCash ? '#10b981' : '#60a5fa';
-            const bg = isCash ? 'rgba(16,185,129,0.12)' : 'rgba(59,130,246,0.12)';
-            return `<span style="color: ${color}; background: ${bg}; padding: 0.25rem 0.6rem; border-radius: 4px; font-weight: 600; display: inline-block;">${label}</span>`;
-          })()}</td>
+          <td style="padding: 1rem;"><span style="color: ${isCash ? '#10b981' : '#60a5fa'}; background: ${isCash ? 'rgba(16,185,129,0.12)' : 'rgba(59,130,246,0.12)'}; padding: 0.25rem 0.6rem; border-radius: 4px; font-weight: 600; display: inline-block;">${isCash ? 'Cash' : 'Online Payment'}</span></td>
           <td style="padding: 1rem;">${dateStr}</td>
           <td style="padding: 1rem;"><span style="color: #10b981; background: rgba(16,185,129,0.1); padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 600;">${displayStatus}</span></td>
           <td style="padding: 1rem;">
