@@ -348,18 +348,26 @@ export const adminViews = {
 
         <!-- Box 2: Monthly Revenue (Middle) -->
         <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 16px; padding: 1.5rem; padding-bottom: 4.5rem; position: relative; overflow: hidden; z-index: 1;">
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem;">
-            <div>
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 1rem;">
+            <div style="flex: 1; min-width: 0;">
               <div style="font-size: 0.85rem; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.5rem;">Monthly Revenue</div>
-              <div id="dash-revenue" style="font-size: 2rem; font-weight: 800; color: #fff; font-family: 'Outfit', sans-serif;">₱0</div>
+              <div id="dash-revenue-body" style="transition: opacity 0.22s ease, transform 0.22s ease; opacity: 1; transform: translateY(0); min-height: 42px; display: flex; align-items: center;">
+                <div id="dash-revenue" style="font-size: 2rem; font-weight: 800; color: #fff; font-family: 'Outfit', sans-serif;">₱0</div>
+              </div>
             </div>
-            <div style="width: 40px; height: 40px; background: rgba(16, 185, 129, 0.1); border-radius: 12px; display: flex; justify-content: center; align-items: center; color: #10b981;">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0;">
+              <button id="dash-revenue-toggle-btn" type="button" onclick="window.toggleDashRevenueView()" title="Separate Cash and Online Payment revenue" style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); color: #10b981; padding: 0.35rem 0.65rem; border-radius: 8px; font-size: 0.7rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.35rem; transition: all 0.2s;" onmouseover="this.style.background='rgba(16, 185, 129, 0.22)'" onmouseout="this.style.background='rgba(16, 185, 129, 0.12)'">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+                <span id="dash-revenue-toggle-label">Split</span>
+              </button>
+              <div style="width: 40px; height: 40px; background: rgba(16, 185, 129, 0.1); border-radius: 12px; display: flex; justify-content: center; align-items: center; color: #10b981;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+              </div>
             </div>
           </div>
-          <div style="font-size: 0.8rem; color: #10b981; display: flex; align-items: center; gap: 0.25rem; font-weight: 500; position: relative; z-index: 2;">
+          <div id="dash-revenue-subtitle" style="font-size: 0.8rem; color: #10b981; display: flex; align-items: center; gap: 0.25rem; font-weight: 500; position: relative; z-index: 2;">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline><polyline points="16 7 22 7 22 13"></polyline></svg>
-            Current month earnings
+            <span>Current month earnings</span>
           </div>
           <!-- Glowing Bars -->
           <div style="position: absolute; bottom: 1rem; left: 1.5rem; right: 1.5rem; height: 40px; display: flex; align-items: flex-end; justify-content: space-between; gap: 4px; z-index: 1;">
@@ -777,6 +785,50 @@ export const adminViews = {
             <tr><td colspan="10" style="padding: 1rem; color: #fff; text-transform: none; text-align: center;">Loading payments...</td></tr>
           </tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- Confirm Payment Modal (Reference No. + Cash / Online Payment) -->
+      <div id="admin-mark-paid-modal" onclick="if(event.target===this) window.closeAdminMarkPaidModal()" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); z-index: 9999; align-items: center; justify-content: center;">
+        <div style="background: #0f131f; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; width: 420px; max-width: 92%; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 45px rgba(0,0,0,0.6);">
+          <div style="padding: 1.25rem 1.5rem; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.02);">
+            <div style="display: flex; align-items: center; gap: 0.75rem;">
+              <div style="width: 38px; height: 38px; border-radius: 9px; background: rgba(16,185,129,0.12); color: #10b981; display: flex; align-items: center; justify-content: center;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </div>
+              <div>
+                <h2 style="color: #fff; font-size: 1.05rem; font-weight: 700; margin: 0; font-family: 'Outfit', sans-serif;">Confirm Payment</h2>
+                <div id="paid-modal-subtitle" style="color: #94a3b8; font-size: 0.75rem; margin-top: 2px;">Customer • Month • ₱0</div>
+              </div>
+            </div>
+            <button onclick="window.closeAdminMarkPaidModal()" style="background: transparent; border: none; color: #64748b; cursor: pointer; padding: 0.4rem; border-radius: 6px; display: flex; align-items: center; justify-content: center; transition: all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.05)'; this.style.color='#fff'" onmouseout="this.style.background='transparent'; this.style.color='#64748b'">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+          <div style="padding: 1.5rem; display: flex; flex-direction: column; gap: 1.15rem;">
+            <div>
+              <label style="display: block; font-size: 0.7rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 0.45rem;">Reference Number (Optional)</label>
+              <input id="paid-modal-ref" type="text" placeholder="Enter reference number..." style="width: 100%; background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.12); color: #fff; padding: 0.7rem 0.9rem; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box; font-family: monospace;" onfocus="this.style.borderColor='#10b981'" onblur="this.style.borderColor='rgba(255,255,255,0.12)'">
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.7rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 0.55rem;">Payment Channel <span style="color: #E53935;">*</span></label>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                <button type="button" id="paid-opt-cash" onclick="window.selectPaidMethod('Cash')" style="background: rgba(255,255,255,0.03); border: 1.5px solid rgba(255,255,255,0.1); color: #cbd5e1; padding: 0.85rem 0.75rem; border-radius: 10px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; transition: all 0.2s; font-family: inherit;">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2"></circle><path d="M6 12h.01M18 12h.01"></path></svg>
+                  <span style="font-size: 0.85rem; font-weight: 700;">Cash</span>
+                </button>
+                <button type="button" id="paid-opt-online" onclick="window.selectPaidMethod('Online payment')" style="background: rgba(255,255,255,0.03); border: 1.5px solid rgba(255,255,255,0.1); color: #cbd5e1; padding: 0.85rem 0.75rem; border-radius: 10px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; transition: all 0.2s; font-family: inherit;">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+                  <span style="font-size: 0.85rem; font-weight: 700;">Online Payment</span>
+                </button>
+              </div>
+            </div>
+            <div id="paid-modal-error" style="display: none; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); color: #f87171; padding: 0.6rem 0.85rem; border-radius: 8px; font-size: 0.8rem; font-weight: 600; text-align: center;"></div>
+          </div>
+          <div style="padding: 1rem 1.5rem; border-top: 1px solid rgba(255,255,255,0.06); display: flex; justify-content: flex-end; gap: 0.75rem; background: rgba(255,255,255,0.015);">
+            <button type="button" onclick="window.closeAdminMarkPaidModal()" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #94a3b8; padding: 0.6rem 1.15rem; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer;">Cancel</button>
+            <button type="button" id="paid-modal-confirm-btn" onclick="window.submitAdminBillPaid()" style="background: #10b981; border: none; color: #fff; padding: 0.6rem 1.35rem; border-radius: 8px; font-size: 0.85rem; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(16,185,129,0.25);">Confirm Payment</button>
+          </div>
         </div>
       </div>
       <img src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" onload="if(window.initAdminBanking) window.initAdminBanking()" style="display:none;">
@@ -2444,15 +2496,73 @@ window.handleAdminSignup = async function () {
   btn.innerHTML = 'Create Account';
 };
 
+window._dashRevenueSplit = false;
+window._dashRevTotals = { total: 0, cash: 0, online: 0 };
+
+window.renderDashRevenueContent = function () {
+  const body = document.getElementById('dash-revenue-body');
+  if (!body) return;
+  const totals = window._dashRevTotals || { total: 0, cash: 0, online: 0 };
+
+  if (window._dashRevenueSplit) {
+    body.innerHTML = `
+      <div style="display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.75rem; width: 100%;">
+        <div>
+          <div style="font-size: 0.65rem; font-weight: 700; color: #10b981; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 0.15rem;">Cash</div>
+          <div id="dash-revenue-cash" style="font-size: 1.35rem; font-weight: 800; color: #fff; font-family: 'Outfit', sans-serif;">₱${totals.cash.toLocaleString()}</div>
+        </div>
+        <div style="width: 1px; height: 34px; background: rgba(255,255,255,0.12);"></div>
+        <div>
+          <div style="font-size: 0.65rem; font-weight: 700; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 0.15rem;">Online Payment</div>
+          <div id="dash-revenue-online" style="font-size: 1.35rem; font-weight: 800; color: #fff; font-family: 'Outfit', sans-serif;">₱${totals.online.toLocaleString()}</div>
+        </div>
+      </div>
+    `;
+  } else {
+    body.innerHTML = `<div id="dash-revenue" style="font-size: 2rem; font-weight: 800; color: #fff; font-family: 'Outfit', sans-serif;">₱${totals.total.toLocaleString()}</div>`;
+  }
+};
+
+window.toggleDashRevenueView = function () {
+  const body = document.getElementById('dash-revenue-body');
+  const label = document.getElementById('dash-revenue-toggle-label');
+  const sub = document.getElementById('dash-revenue-subtitle');
+  if (!body) return;
+
+  if (window._dashRevAnimTimer) {
+    clearTimeout(window._dashRevAnimTimer);
+  }
+
+  window._dashRevenueSplit = !window._dashRevenueSplit;
+  const isSplit = window._dashRevenueSplit;
+
+  body.style.opacity = '0';
+  body.style.transform = 'translateY(4px)';
+
+  window._dashRevAnimTimer = setTimeout(() => {
+    window.renderDashRevenueContent();
+    if (label) label.innerText = isSplit ? 'Total' : 'Split';
+    if (sub) {
+      const spanEl = sub.querySelector('span');
+      if (spanEl) spanEl.innerText = isSplit ? 'Cash (Left) • Online (Right)' : 'Current month earnings';
+    }
+    requestAnimationFrame(() => {
+      body.style.opacity = '1';
+      body.style.transform = 'translateY(0)';
+    });
+  }, 220);
+};
+
 window.initDashboard = async function () {
+  window._dashRevenueSplit = false;
+  window._dashRevTotals = { total: 0, cash: 0, online: 0 };
   const adminRole = JSON.parse(localStorage.getItem('adminUser') || '{}').role || 'Minimal';
   if (adminRole === 'Minimal') {
     const dashClients = document.getElementById('dash-clients');
     const dashOverdue = document.getElementById('dash-overdue');
-    const dashRevenue = document.getElementById('dash-revenue');
     if (dashClients) dashClients.innerText = '0';
     if (dashOverdue) dashOverdue.innerText = '0';
-    if (dashRevenue) dashRevenue.innerText = '₱0';
+    window.renderDashRevenueContent();
 
     const actList = document.getElementById('dash-activity-list');
     if (actList) {
@@ -2566,6 +2676,8 @@ window.initDashboard = async function () {
       if (dashOverdue) dashOverdue.innerText = overdueSet.size;
 
       const monthlyRevenue = {};
+      const monthlyCashRevenue = {};
+      const monthlyOnlineRevenue = {};
       const monthKeys = [];
       // 6 months ending at the advance month (Current + 1)
       for (let bi = 0; bi < 6; bi++) {
@@ -2575,6 +2687,8 @@ window.initDashboard = async function () {
         const k = d.toLocaleString('en-US', { month: 'long', year: 'numeric' });
         monthKeys.push(k);
         monthlyRevenue[k] = 0;
+        monthlyCashRevenue[k] = 0;
+        monthlyOnlineRevenue[k] = 0;
       }
       const advanceMonthKey = monthKeys[0]; // e.g. "October 2026"
       const currentMonthKey = monthKeys[1]; // e.g. "September 2026"
@@ -2625,15 +2739,27 @@ window.initDashboard = async function () {
 
         if (pk && monthlyRevenue[pk] !== undefined) {
           monthlyRevenue[pk] += amt;
+          const payMethodStr = String(p.method || p.paymentMethod || 'Online payment').toLowerCase();
+          if (payMethodStr.includes('cash')) {
+            monthlyCashRevenue[pk] += amt;
+          } else {
+            monthlyOnlineRevenue[pk] += amt;
+          }
         }
       });
 
       // Display active/advance billing month earnings if available, else current month earnings
-      thisMonthRev = (monthlyRevenue[advanceMonthKey] > 0)
-        ? monthlyRevenue[advanceMonthKey]
-        : (monthlyRevenue[currentMonthKey] || 0);
+      const activeMonthKey = (monthlyRevenue[advanceMonthKey] > 0) ? advanceMonthKey : currentMonthKey;
+      thisMonthRev = monthlyRevenue[activeMonthKey] || 0;
+      const thisMonthCashRev = monthlyCashRevenue[activeMonthKey] || 0;
+      const thisMonthOnlineRev = monthlyOnlineRevenue[activeMonthKey] || 0;
 
-      if (dashRevenue) dashRevenue.innerText = '₱' + thisMonthRev.toLocaleString();
+      window._dashRevTotals = {
+        total: thisMonthRev,
+        cash: thisMonthCashRev,
+        online: thisMonthOnlineRev
+      };
+      if (window.renderDashRevenueContent) window.renderDashRevenueContent();
 
       // Payment Methods Donut Logic
       const payColors = ['#3b82f6', '#10b981', '#f59e0b']; // Online, Cash, Pending
@@ -3328,7 +3454,14 @@ window.renderPayments = async function () {
           <td style="padding: 1rem;">${pm.month || pm.billingMonth || pm.period || '-'}</td>
           <td style="padding: 1rem;">${pm.plan || '-'}</td>
           <td style="padding: 1rem; color: #fff;">₱${parseFloat(pm.amount || 0).toLocaleString()}</td>
-          <td style="padding: 1rem;">${(() => { let m = pm.method || 'Online payment'; return (m === 'Instant Payment' || m === 'Digital Payment' || m === 'Online') ? 'Online payment' : m; })()}</td>
+          <td style="padding: 1rem;">${(() => {
+            const rawM = String(pm.method || pm.paymentMethod || 'Online payment').trim();
+            const isCash = rawM.toLowerCase().includes('cash');
+            const label = isCash ? 'Cash' : 'Online Payment';
+            const color = isCash ? '#10b981' : '#60a5fa';
+            const bg = isCash ? 'rgba(16,185,129,0.12)' : 'rgba(59,130,246,0.12)';
+            return `<span style="color: ${color}; background: ${bg}; padding: 0.25rem 0.6rem; border-radius: 4px; font-weight: 600; display: inline-block;">${label}</span>`;
+          })()}</td>
           <td style="padding: 1rem;">${dateStr}</td>
           <td style="padding: 1rem;"><span style="color: #10b981; background: rgba(16,185,129,0.1); padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 600;">${displayStatus}</span></td>
           <td style="padding: 1rem;">
@@ -4941,8 +5074,9 @@ window.openReceiptPage = async function (paymentId, isPending = false) {
       else if (n.includes('extreme') || n.includes('2000')) currentSpeedStr = '200Mbps';
     }
 
-    let payMethod = pm.paymentMethod || 'Online payment';
-    if (payMethod === 'Instant Payment' || payMethod === 'Digital Payment') payMethod = 'Online payment';
+    let payMethod = pm.method || pm.paymentMethod || 'Online payment';
+    if (payMethod.toLowerCase().includes('cash')) payMethod = 'Cash';
+    else if (payMethod === 'Instant Payment' || payMethod === 'Digital Payment' || payMethod.toLowerCase().includes('online')) payMethod = 'Online Payment';
 
     // Format currency
     const fmt = (val) => '₱' + parseFloat(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -5346,19 +5480,114 @@ window.unpaidAdminBill = async function (paymentId, customerId, cName) {
   }
 };
 
-window.markAdminBillPaid = async function (btn, billId, customerId, amountStr, billMonth, billPlan, cName, acct, existingProcessedBy, ev) {
-  if (ev) ev.stopPropagation();
-  if (btn.disabled) return;
+window._pendingPaidBill = null;
+window._selectedPaidMethod = null;
 
-  const refNo = prompt("Please input the Reference Number (Optional):");
-  if (refNo === null) {
+window.selectPaidMethod = function (method) {
+  window._selectedPaidMethod = method;
+  const cashBtn = document.getElementById('paid-opt-cash');
+  const onlineBtn = document.getElementById('paid-opt-online');
+  const errEl = document.getElementById('paid-modal-error');
+  if (errEl) errEl.style.display = 'none';
+
+  if (cashBtn) {
+    const isCash = method === 'Cash';
+    cashBtn.style.background = isCash ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255,255,255,0.03)';
+    cashBtn.style.borderColor = isCash ? '#10b981' : 'rgba(255,255,255,0.1)';
+    cashBtn.style.color = isCash ? '#10b981' : '#cbd5e1';
+    cashBtn.style.boxShadow = isCash ? '0 0 14px rgba(16,185,129,0.2)' : 'none';
+  }
+  if (onlineBtn) {
+    const isOnline = method !== 'Cash';
+    onlineBtn.style.background = isOnline ? 'rgba(59, 130, 246, 0.16)' : 'rgba(255,255,255,0.03)';
+    onlineBtn.style.borderColor = isOnline ? '#3b82f6' : 'rgba(255,255,255,0.1)';
+    onlineBtn.style.color = isOnline ? '#60a5fa' : '#cbd5e1';
+    onlineBtn.style.boxShadow = isOnline ? '0 0 14px rgba(59,130,246,0.2)' : 'none';
+  }
+};
+
+window.closeAdminMarkPaidModal = function () {
+  const modal = document.getElementById('admin-mark-paid-modal');
+  if (modal) modal.style.display = 'none';
+  window._pendingPaidBill = null;
+  window._selectedPaidMethod = null;
+};
+
+window.markAdminBillPaid = function (btn, billId, customerId, amountStr, billMonth, billPlan, cName, acct, existingProcessedBy, ev) {
+  if (ev) ev.stopPropagation();
+  if (btn && btn.disabled) return;
+
+  window._pendingPaidBill = {
+    btn,
+    originalBtnText: btn ? btn.innerHTML : 'Paid',
+    billId,
+    customerId,
+    amountStr,
+    billMonth,
+    billPlan,
+    cName,
+    acct,
+    existingProcessedBy
+  };
+  window._selectedPaidMethod = null;
+
+  const modal = document.getElementById('admin-mark-paid-modal');
+  const refInput = document.getElementById('paid-modal-ref');
+  const subtitle = document.getElementById('paid-modal-subtitle');
+  const errEl = document.getElementById('paid-modal-error');
+  const cashBtn = document.getElementById('paid-opt-cash');
+  const onlineBtn = document.getElementById('paid-opt-online');
+
+  if (!modal) return;
+
+  if (refInput) refInput.value = '';
+  if (errEl) errEl.style.display = 'none';
+  if (subtitle) {
+    const amtFmt = parseFloat(String(amountStr || 0).replace(/,/g, '') || 0).toLocaleString();
+    subtitle.innerText = `${cName || 'Customer'} • ${billMonth || '-'} • ₱${amtFmt}`;
+  }
+  [cashBtn, onlineBtn].forEach(b => {
+    if (b) {
+      b.style.background = 'rgba(255,255,255,0.03)';
+      b.style.borderColor = 'rgba(255,255,255,0.1)';
+      b.style.color = '#cbd5e1';
+      b.style.boxShadow = 'none';
+    }
+  });
+
+  modal.style.display = 'flex';
+  if (refInput) setTimeout(() => refInput.focus(), 50);
+};
+
+window.submitAdminBillPaid = async function () {
+  const pending = window._pendingPaidBill;
+  if (!pending) return;
+
+  const selectedMethod = window._selectedPaidMethod;
+  const errEl = document.getElementById('paid-modal-error');
+  if (!selectedMethod) {
+    if (errEl) {
+      errEl.innerText = 'Please select either Cash or Online Payment.';
+      errEl.style.display = 'block';
+    }
     return;
   }
 
+  const refInput = document.getElementById('paid-modal-ref');
+  const refNo = refInput ? refInput.value : '';
   const trimmedRefNo = refNo.trim();
 
-  btn.innerHTML = 'Processing...';
-  btn.disabled = true;
+  const { btn, originalBtnText, billId, customerId, amountStr, billMonth, billPlan, cName, acct, existingProcessedBy } = pending;
+
+  const modal = document.getElementById('admin-mark-paid-modal');
+  if (modal) modal.style.display = 'none';
+  window._pendingPaidBill = null;
+  window._selectedPaidMethod = null;
+
+  if (btn) {
+    btn.innerHTML = 'Processing...';
+    btn.disabled = true;
+  }
 
   try {
     window.isBillDeleteMode = false;
@@ -5366,7 +5595,7 @@ window.markAdminBillPaid = async function (btn, billId, customerId, amountStr, b
 
     // Check if reference number is already saved
     if (trimmedRefNo !== '') {
-      btn.innerHTML = 'Checking Ref...';
+      if (btn) btn.innerHTML = 'Checking Ref...';
       const cleanTarget = trimmedRefNo.replace(/[\s-]/g, '').toLowerCase();
 
       // 1. Check in-memory payments cache
@@ -5435,13 +5664,15 @@ window.markAdminBillPaid = async function (btn, billId, customerId, amountStr, b
 
       if (isDuplicate) {
         alert("This reference number is already saved.");
-        btn.innerHTML = 'Paid';
-        btn.disabled = false;
+        if (btn) {
+          btn.innerHTML = originalBtnText || 'Paid';
+          btn.disabled = false;
+        }
         return;
       }
     }
 
-    btn.innerHTML = 'Processing...';
+    if (btn) btn.innerHTML = 'Processing...';
 
     const billDocRef = firestore.doc(db, "users", customerId, "billing_emails", billId);
     const existingBillSnap = await firestore.getDoc(billDocRef);
@@ -5459,8 +5690,8 @@ window.markAdminBillPaid = async function (btn, billId, customerId, amountStr, b
       amount: parseFloat(String(amountStr).replace(/,/g, '')) || 0,
       billingMonth: billMonth || existingBillData.billingMonth || bInfo.billingMonth,
       plan: billPlan || '-',
-      method: 'Cash',
-      paymentMethod: 'Cash',
+      method: selectedMethod,
+      paymentMethod: selectedMethod,
       dateSent: existingBillData.dateSent || bInfo.statementIso,
       dueDate: existingBillData.dueDate || bInfo.dueDateStr,
       datePaid: now.toISOString(),
@@ -5469,7 +5700,7 @@ window.markAdminBillPaid = async function (btn, billId, customerId, amountStr, b
       customerName: cName,
       accountNumber: acct,
       processedBy: processedBy,
-      referenceNumber: refNo.trim()
+      referenceNumber: trimmedRefNo
     };
 
     await firestore.addDoc(firestore.collection(db, "payments"), payData);
@@ -5522,8 +5753,10 @@ window.markAdminBillPaid = async function (btn, billId, customerId, amountStr, b
     if (window.renderPayments) await window.renderPayments();
   } catch (e) {
     console.error("Error marking bill paid:", e);
-    btn.innerHTML = 'Err: ' + (e.message ? e.message.substring(0, 15) : 'Unknown');
-    btn.title = e.message || e.toString();
+    if (btn) {
+      btn.innerHTML = 'Err: ' + (e.message ? e.message.substring(0, 15) : 'Unknown');
+      btn.title = e.message || e.toString();
+    }
   }
 };
 
